@@ -98,6 +98,20 @@ final class SearchService {
         return engine.findAll(term: term, searchOptions: options, limit: limit)
     }
 
+    /// `term`의 일치를 `limit`개까지 세고, `current`에서 시작하는 일치가 몇 번째인지 찾는다.
+    /// - Returns: `index`는 1부터 센 순서. `current`가 없거나 그 자리에 일치가 없으면 0이다.
+    func matchSummary (term: String, options: SearchOptions, limit: Int, current: Position?) -> (index: Int, total: Int) {
+        var index = 0
+        var total = 0
+        engine.forEachMatch(of: term, searchOptions: options, limit: limit) { match in
+            total += 1
+            if match.row == current?.row && match.col == current?.col {
+                index = total
+            }
+        }
+        return (index, total)
+    }
+
     func selectionRange (for result: SearchResult) -> (start: Position, end: Position) {
         let start = Position(col: result.col, row: result.row)
         let end = advancePosition(from: start, by: max(result.size, 0))

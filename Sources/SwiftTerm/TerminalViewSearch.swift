@@ -81,12 +81,12 @@ extension TerminalView {
             guard let search = search else {
                 return (0, 0)
             }
-            let all = search.findAll(term: term, options: options, limit: limit)
-            guard let last = search.lastResult,
-                  let i = all.firstIndex(where: { $0.row == last.row && $0.col == last.col }) else {
-                return (0, all.count)
+            // 출력이 들어오면 마지막 결과는 무효가 되지만 찾은 글자는 선택된 채로 남는다.
+            var current = search.lastResult.map { Position(col: $0.col, row: $0.row) }
+            if current == nil, let selection {
+                current = currentSearchSelection(selection)?.start
             }
-            return (i + 1, all.count)
+            return search.matchSummary(term: term, options: options, limit: limit, current: current)
         }
     }
 
