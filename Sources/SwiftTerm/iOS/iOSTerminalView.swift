@@ -616,12 +616,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             let drawDelegate = MetalMainActorDrawDelegate(terminalView: self,
                                                           renderOwner: renderOwner)
             mtkView.delegate = drawDelegate
+            // 커서를 숨겼다 표시하면 caretView가 맨 위로 온다. 그 아래에 넣으면 진행률 막대를 가린다.
+            insertSubview(mtkView, at: 0)
             if let caretView = caretView {
-                insertSubview(mtkView, belowSubview: caretView)
                 caretView.disableAnimations()
                 caretView.isHidden = true
-            } else {
-                addSubview(mtkView)
             }
             metalView = mtkView
             metalDrawDelegate = drawDelegate
