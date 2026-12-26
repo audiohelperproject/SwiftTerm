@@ -165,8 +165,9 @@ final class SearchEngine {
             }
         }
 
-        if result == nil && startRow != 0 {
-            for y in 0..<startRow where startsLine(y) {
+        if result == nil && previousSelection != nil {
+            // 처음 줄은 시작한 자리 앞부분을 아직 보지 않았으므로 다시 본다.
+            for y in 0..<min(startRow + 1, buffer.lines.count) where startsLine(y) {
                 searchPosition.startRow = y
                 searchPosition.startCol = 0
                 result = findInLine(term: term, searchPosition: &searchPosition, searchOptions: searchOptions, isReverseSearch: false)
@@ -174,12 +175,6 @@ final class SearchEngine {
                     break
                 }
             }
-        }
-
-        if result == nil, let previousSelection {
-            searchPosition.startRow = previousSelection.start.row
-            searchPosition.startCol = 0
-            result = findInLine(term: term, searchPosition: &searchPosition, searchOptions: searchOptions, isReverseSearch: false)
         }
 
         return result
@@ -442,10 +437,11 @@ final class SearchEngine {
             let width = max(1, Int(cell.width))
             let nextStringOffset = stringOffset + cell.getText().count
             if offset < nextStringOffset {
-                return roundUp ? column + width : column
+                return roundUp ? min(column + width, terminal.cols) : column
             }
             if offset == nextStringOffset {
-                return column + width
+                // 폭을 줄인 대체 화면의 끝에 걸친 넓은 글자는 뒤 칸이 화면 밖이다.
+                return min(column + width, terminal.cols)
             }
             stringOffset = nextStringOffset
             column += width

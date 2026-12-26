@@ -11,7 +11,7 @@ import Foundation
 /// 옵션 없는 검색 한 번에 쓰는 칸 비교기.
 ///
 /// 검색어와 칸의 글자를 같은 규칙으로 접은 키로 비교해, 행마다 문자열을 만들고 찾은 위치를 다시
-/// 열로 바꾸는 비용을 없앤다. 키가 같으면 Foundation의 대소문자 무시 비교에서도 같은 글자다.
+/// 열로 바꾸는 비용을 없앤다. 키는 Foundation의 대소문자 무시 비교에서 같은 글자끼리 같다.
 /// 여러 글자로 접히는 글자(`ß`)와 옆 칸에 합쳐지는 글자(따로 놓인 결합 문자)에는 이 규칙이
 /// 맞지 않아 키가 없다. 그런 글자가 있는 논리 줄은 ``SearchEngine``이 문자열로 찾는다.
 ///
@@ -145,7 +145,11 @@ final class SearchCellMatcher {
     }
 
     private func key (of text: String) -> UInt32 {
-        let folded = text.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping
+        // 완성형 음절에 종성 자모가 따로 붙은 글자는 한 번 풀어야 합쳐진다.
+        let caseFolded = text.folding(options: .caseInsensitive, locale: nil)
+        let folded = caseFolded.decomposedStringWithCanonicalMapping.precomposedStringWithCanonicalMapping
+        // Foundation은 옛한글 종성 일부를 다른 음절로 합친다.
+        guard folded == caseFolded else { return Self.gap }
         // 이어 붙여도 두 글자로 남아야 옆 칸과 합쳐지지 않는 글자다.
         guard folded.count == 1, (text + text).count == 2 else { return Self.gap }
         if folded.unicodeScalars.count == 1, let scalar = folded.unicodeScalars.first {

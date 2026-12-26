@@ -463,7 +463,9 @@ public class SelectionService: CustomDebugStringConvertible {
     public func setSelection (start: Position, end: Position) {
         let buffer = terminal.displayBuffer
         let sclamped = clamp (buffer, start)
-        let eclamped = clamp (buffer, end)
+        // 버퍼를 넘는 끝을 행만 당기면 시작보다 앞으로 갈 수 있다. 마지막 행의 끝까지 선택한다.
+        let eclamped = end.row < buffer.lines.count ? clamp (buffer, end) :
+            Position (col: buffer.cols, row: max (0, buffer.lines.count - 1))
         
         self.start = sclamped
         self.end = eclamped

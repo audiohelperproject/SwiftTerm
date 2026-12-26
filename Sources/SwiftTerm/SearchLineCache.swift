@@ -69,18 +69,25 @@ final class SearchLineCache {
             let line = buffer.lines[idx]
             let nextLine = (idx + 1) < buffer.lines.count ? buffer.lines[idx + 1] : nil
             let lineWrapsToNext = nextLine?.isWrapped ?? false
+            // 폭을 줄인 대체 화면은 화면 밖 칸을 남겨 둔다.
+            let visibleCount = min(line.count, terminal.cols)
 
             var string = buffer.translateBufferLineToString(
                 lineIndex: idx,
                 trimRight: !lineWrapsToNext && trimRight,
                 startCol: 0,
-                endCol: -1,
+                endCol: visibleCount,
                 skipNullCellsFollowingWide: true,
                 textProvider: { self.terminal.getText(for: $0) }
-            ).replacingOccurrences(of: "\u{0}", with: " ")
+            )
+            if !lineWrapsToNext && trimRight {
+                // 화면 밖에 글자가 남은 행은 보이는 끝의 빈칸이 잘리지 않는다.
+                while string.last == "\u{0}" { string.removeLast() }
+            }
+            string = string.replacingOccurrences(of: "\u{0}", with: " ")
 
             if lineWrapsToNext, let nextLine {
-                let lastIndex = max(line.count - 1, 0)
+                let lastIndex = max(visibleCount - 1, 0)
                 // 폭이 0인 칸은 행을 꽉 채운 넓은 글자의 뒤 칸이라 지울 빈칸이 아니다.
                 let lastCellIsNull = line.packedCode(at: lastIndex) == 0 &&
                     line.packedWidth(at: lastIndex) == 1

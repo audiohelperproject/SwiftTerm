@@ -52,10 +52,62 @@ struct SearchCellMatcherTests {
         #expect((0..<9).map { _ in service.findPrevious(term: "b", options: options)?.row } == [7, 6, 5, 4, 3, 2, 1, 0, 7])
     }
 
+    // 겹치는 일치에서도 지금 일치를 다시 찾지 않는다.
+    @Test("겹치는 일치의 이전", arguments: [false, true])
+    func overlappingPrevious(caseSensitive: Bool) async throws {
+        let service = SearchService(terminal: makeTerminal(cols: 10, text: "aab\r\naaab"))
+        let options = SearchOptions(caseSensitive: caseSensitive)
+        #expect((0..<3).map { _ in service.findPrevious(term: "aa", options: options)?.row } == [1, 0, 1])
+    }
+
+    // 여러 줄에 걸친 선택에서 시작하면 선택이 끝난 줄의 앞부분을 다시 보지 않았다.
+    @Test("여러 줄 선택에서 다음", arguments: [false, true])
+    func nextFromMultilineSelection(caseSensitive: Bool) async throws {
+        let service = SearchService(terminal: makeTerminal(cols: 12, text: "\r\nababb"))
+        let options = SearchOptions(caseSensitive: caseSensitive)
+        let only = SearchResult(term: "abb", col: 2, row: 1, size: 3)
+        #expect(service.findNext(term: "abb", options: options) == only)
+        service.updateLastSelection(SearchSelection(start: Position(col: 6, row: 0), end: Position(col: 11, row: 1)))
+        #expect(service.findNext(term: "abb", options: options) == only)
+    }
+
+    // 대체 화면은 폭을 줄여도 행의 칸을 남겨 둔다. 화면 밖 칸은 찾지 않는다.
+    @Test("좁아진 대체 화면의 보이지 않는 칸은 제외", arguments: [false, true])
+    func hiddenColumns(caseSensitive: Bool) async throws {
+        let terminal = makeTerminal(cols: 20, text: "\u{1B}[?1049h\u{1B}[1;13HNEEDLE\u{1B}[2;13HNEEDLE")
+        terminal.resize(cols: 10, rows: 6)
+        terminal.feed(text: "\u{1B}[H\u{1B}[2Jshort\r\nstraße")
+        let options = SearchOptions(caseSensitive: caseSensitive)
+        let service = SearchService(terminal: terminal)
+        #expect(service.findAll(term: "NEEDLE", options: options).isEmpty)
+        #expect(service.findAll(term: " ", options: options).isEmpty)
+        #expect(service.findAll(term: "short$", options: SearchOptions(regex: true)).count == 1)
+    }
+
+    // 폭을 줄인 자리에 걸친 넓은 글자의 뒤 칸은 화면 밖이다. 일치가 다음 행까지 이어져 다음이 멈췄다.
+    @Test("좁아진 대체 화면의 끝에 걸친 넓은 글자", arguments: [false, true])
+    func wideCharacterAtNarrowedEdge(caseSensitive: Bool) async throws {
+        let terminal = makeTerminal(cols: 20, text: "\u{1B}[?1049h\u{1B}[1;10H가\r\n가z")
+        terminal.resize(cols: 10, rows: 6)
+        let service = SearchService(terminal: terminal)
+        let options = SearchOptions(caseSensitive: caseSensitive)
+        let matches = [SearchResult(term: "가", col: 9, row: 0, size: 1), SearchResult(term: "가", col: 0, row: 1, size: 2)]
+        #expect(service.findAll(term: "가", options: options) == matches)
+        #expect((0..<3).map { _ in service.findNext(term: "가", options: options) } == [matches[0], matches[1], matches[0]])
+    }
+
+    @Test("좁아진 대체 화면에서 이어진 행의 끝 글자", arguments: [false, true])
+    func lastVisibleColumnOfWrappedRow(caseSensitive: Bool) async throws {
+        let terminal = makeTerminal(cols: 11, text: "\u{1B}[?1049h0123456789가나")
+        terminal.resize(cols: 6, rows: 6)
+        let found = SearchService(terminal: terminal).findAll(term: "5", options: SearchOptions(caseSensitive: caseSensitive))
+        #expect(found == [SearchResult(term: "5", col: 5, row: 0, size: 1)])
+    }
+
     // 접으면 여러 글자가 되는 ß와 folding이 접지 않는 옛 키릴 문자는 문자열로 찾는다.
     @Test("대소문자와 표기가 달라도 같은 글자를 찾음", arguments: [
         ("Error", "eRROR"), ("é", "E\u{301}"), ("한글", "\u{1112}\u{1161}\u{11AB}\u{1100}\u{1173}\u{11AF}"),
-        ("ς", "Σ"), ("k", "\u{212A}"), ("ss", "ß"), ("в", "\u{1C80}"), ("👩\u{200D}💻", "👩\u{200D}💻")
+        ("한", "하\u{11AB}"), ("ς", "Σ"), ("k", "\u{212A}"), ("ss", "ß"), ("в", "\u{1C80}"), ("👩\u{200D}💻", "👩\u{200D}💻")
     ])
     func equalCharacters(term: String, output: String) async throws {
         let service = SearchService(terminal: makeTerminal(cols: 20, text: "[\(output)]"))
@@ -64,8 +116,15 @@ struct SearchCellMatcherTests {
         #expect(service.findNext(term: "]")?.col == found.col + found.size || term == "ss")
     }
 
+    @Test("검색어의 ß도 문자열로 찾음")
+    func sharpS() async throws {
+        let service = SearchService(terminal: makeTerminal(cols: 20, text: "가 [SS]"))
+        #expect(service.findAll(term: "ß").map(\.col) == [4])
+    }
+
     @Test("글자의 일부만으로는 찾지 않음", arguments: [
-        ("e", "é"), ("ㅎ", "한"), ("하", "한"), ("👩", "👩\u{200D}💻"), ("⚠", "⚠\u{FE0F}"), ("i", "ı"), ("a", "ａ")
+        ("e", "é"), ("ㅎ", "한"), ("하", "한"), ("👩", "👩\u{200D}💻"), ("⚠", "⚠\u{FE0F}"), ("i", "ı"), ("a", "ａ"),
+        ("개", "가\u{11C3}"), ("가", "가\u{11A7}"), ("가", "\u{1100}\u{1161}\u{11A7}")
     ])
     func partialCharacters(term: String, output: String) async throws {
         let service = SearchService(terminal: makeTerminal(cols: 20, text: "[\(output)]"))
@@ -78,7 +137,8 @@ struct SearchCellMatcherTests {
     func identityRanges() async throws {
         for value in [0x4E00..<0xA000, 0xAC00..<0xD7A4].joined() {
             let text = String(try #require(Unicode.Scalar(UInt32(value))))
-            let folded = text.folding(options: .caseInsensitive, locale: nil).precomposedStringWithCanonicalMapping
+            let folded = text.folding(options: .caseInsensitive, locale: nil)
+                .decomposedStringWithCanonicalMapping.precomposedStringWithCanonicalMapping
             #expect(folded.unicodeScalars.elementsEqual(text.unicodeScalars))
         }
     }
@@ -87,7 +147,7 @@ struct SearchCellMatcherTests {
     @Test("무작위 화면에서 문자열 검색과 같은 위치", arguments: 1...8)
     func matchesStringSearch(seed: UInt64) async throws {
         let letters = ["0", "1", "-", " ", " ", "가", "나", "漢", "カ", "🚀", "⚠\u{FE0F}", "🇰🇷", "│",
-                       "\u{1112}\u{1161}\u{11AB}", "한"]
+                       "\u{1112}\u{1161}\u{11AB}", "한", "\u{301}", "\u{1112}"]
         let controls = ["\r\n", "\r\n", "\t", "\r", "\u{1B}[3C", "\u{1B}[2D", "\u{1B}[K", "\u{1B}[1K", "\u{1B}[41m",
                         "\u{1B}[0m", "\u{1B}[A", "\u{1B}[2X", "\u{1B}[2P", "\u{1B}[2@"]
         var random = SeededGenerator(state: seed)
@@ -103,9 +163,12 @@ struct SearchCellMatcherTests {
             for _ in 0..<4 {
                 let term = (0..<Int.random(in: 1...3, using: &random))
                     .map { _ in letters.randomElement(using: &random) ?? "" }.joined()
+                let screen = Comment("\(terminal.cols)칸 화면 \(text.debugDescription)에서 \(term.debugDescription)")
                 let cells = service.findAll(term: term)
-                #expect(cells == service.findAll(term: term, options: SearchOptions(caseSensitive: true)),
-                        "\(terminal.cols)칸 화면 \(text.debugDescription)에서 \(term.debugDescription)")
+                #expect(cells == service.findAll(term: term, options: SearchOptions(caseSensitive: true)), screen)
+                // 다음과 이전은 위치 순서대로 모든 일치를 돌고 처음으로 돌아온다.
+                service.reset()
+                #expect((0...cells.count).map { _ in service.findNext(term: term) } == cells + [cells.first], screen)
                 matches += cells.count
             }
         }
@@ -134,6 +197,30 @@ struct SearchCellMatcherTests {
         #expect(view.findNext("ab"))
         view.feed(text: "new line\r\n")
         #expect(view.searchMatchSummary("ab", limit: .max) == (2, 2))
+    }
+
+    // tmux 상태 줄처럼 화면 맨 끝 칸에서 끝나는 일치에서 다음이 멈추고, 앞 글자까지 선택됐다.
+    @Test("화면 맨 끝의 일치", arguments: ["ab", "b"], [false, true])
+    @MainActor
+    func matchAtScreenEnd(term: String, caseSensitive: Bool) async throws {
+        let options = SearchOptions(caseSensitive: caseSensitive)
+        let view = TerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 320))
+        let terminal = try #require(view.terminal)
+        view.feed(text: "\u{1B}[?1049hab\r\nab\u{1B}[\(terminal.rows);\(terminal.cols - 1)Hab")
+        let indices = (0..<4).map { _ in
+            view.findNext(term, options: options)
+            return view.searchMatchSummary(term, options: options, limit: .max).index
+        }
+        #expect(indices == [1, 2, 3, 1])
+        #expect(view.findPrevious(term, options: options))
+        #expect(view.searchMatchSummary(term, options: options, limit: .max) == (3, 3))
+        #expect(view.getSelection() == term)
+        let columns = SelectionService.selectedColumns(row: terminal.rows - 1, cols: terminal.cols,
+                                                       start: view.selection.start, end: view.selection.end,
+                                                       block: false, exclusiveEnd: false)
+        #expect(columns == terminal.cols - term.count..<terminal.cols)
+        view.feed(text: "\u{1B}[3;1Hnew")
+        #expect(view.searchMatchSummary(term, options: options, limit: .max) == (3, 3))
     }
 #endif
 }
