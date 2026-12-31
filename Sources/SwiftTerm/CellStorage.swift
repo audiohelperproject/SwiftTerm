@@ -984,6 +984,10 @@ final class CellStoragePage {
 
     var count: Int { cells.count }
 
+    func withPackedCells<Result>(_ body: (UnsafeBufferPointer<PackedCell>) -> Result) -> Result {
+        body(UnsafeBufferPointer(cells))
+    }
+
     /// Calls `body` with the payload code of each cell that holds one.
     @inline(__always)
     func forEachPayloadCode(_ body: (UInt16) -> Void) {

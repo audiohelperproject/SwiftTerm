@@ -520,6 +520,10 @@ public final class BufferLine: CustomDebugStringConvertible {
         (0..<storage.count).map { storage.cell(at: $0) }
     }
 
+    func withPackedCells<Result>(_ body: (UnsafeBufferPointer<PackedCell>) -> Result) -> Result {
+        storage.withPackedCells(body)
+    }
+
     /// Calls `body` with the payload code of each cell that holds one, without unpacking cells.
     func forEachPayloadCode(_ body: (UInt16) -> Void) {
         storage.forEachPayloadCode(body)
