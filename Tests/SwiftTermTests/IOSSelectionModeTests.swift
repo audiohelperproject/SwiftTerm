@@ -22,6 +22,7 @@ struct IOSSelectionModeTests {
     }
 
     // 드래그로 인식될 때는 이미 옆 칸에 와 있어도 눌린 칸의 글자를 빠뜨리지 않는다.
+    // 첫 칸이 아닌 곳을 눌러, 눌린 지점을 기억하지 못하면 실패하게 한다.
     @Test("드래그는 눌린 칸부터 선택")
     func pressedCell() async throws {
         let view = TerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 320))
@@ -32,16 +33,16 @@ struct IOSSelectionModeTests {
         let pan = Pan(target: nil, action: nil)
         view.addGestureRecognizer(pan)
         let touch = Touch()
-        touch.point = CGPoint(x: 0.5 * cell.width, y: y)
+        touch.point = CGPoint(x: 1.5 * cell.width, y: y)
         pan.touchesBegan([touch], with: UIEvent())
-        pan.point = CGPoint(x: 2.5 * cell.width, y: y)
+        pan.point = CGPoint(x: 3.5 * cell.width, y: y)
         pan.testState = .began
         view.panSelectionHandler(pan)
-        #expect(view.getSelection() == "SE")
+        #expect(view.getSelection() == "EL")
         pan.point = CGPoint(x: 16.1 * cell.width, y: y)
         pan.testState = .changed
         view.panSelectionHandler(pan)
-        #expect(view.getSelection() == "SELECT 한글 TEXT")
+        #expect(view.getSelection() == "ELECT 한글 TEXT")
     }
 
     // 실제 셀 좌표 변환으로 부분 선택하고 원격 마우스 모드와 무관하게 입력을 차단한다.

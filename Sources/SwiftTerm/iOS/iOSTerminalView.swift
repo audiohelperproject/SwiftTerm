@@ -4039,9 +4039,7 @@ class SelectionPanGestureRecognizer: UIPanGestureRecognizer {
     private(set) var pressLocation = CGPoint.zero
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if numberOfTouches == 0, let touch = touches.first {
-            pressLocation = touch.location(in: view)
-        }
+        if let touch = touches.first { pressLocation = touch.location(in: view) }
         super.touchesBegan(touches, with: event)
     }
 }
