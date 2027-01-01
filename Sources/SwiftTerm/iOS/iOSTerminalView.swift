@@ -62,6 +62,7 @@ struct IOSKittyReportedPresses<Key: Hashable> {
 #if os(iOS) || os(visionOS)
 import Foundation
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import CoreText
 import CoreGraphics
 import os
@@ -1478,7 +1479,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         requestDisplay()
     }
 
-    @objc func panSelectionHandler (_ gestureRecognizer: UIPanGestureRecognizer) {
+    @objc func panSelectionHandler (_ gestureRecognizer: SelectionPanGestureRecognizer) {
         func near (_ pos1: Position, _ pos2: Position) -> Bool {
             return abs (pos1.col-pos2.col) < 3 && abs (pos1.row-pos2.row) < 2
         }
@@ -1509,10 +1510,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
             }
             panStart = hit
             if isSelectingText {
-                let location = gestureRecognizer.location(in: self)
-                let translation = gestureRecognizer.translation(in: self)
-                beginLocalSelection(at: CGPoint(x: location.x - translation.x, y: location.y - translation.y))
-                extendLocalSelection(to: location)
+                beginLocalSelection(at: gestureRecognizer.pressLocation)
+                extendLocalSelection(to: gestureRecognizer.location(in: self))
             }
         case .changed:
             let absoluteY = gestureRecognizer.location (in: self).y - contentOffset.y
@@ -1577,12 +1576,12 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         panGestureRecognizer.minimumNumberOfTouches = 1
     }
     
-    var panSelectionGesture: UIPanGestureRecognizer?
+    var panSelectionGesture: SelectionPanGestureRecognizer?
     func enableSelectionPanGesture () {
         guard panSelectionGesture == nil else {
             return
         }
-        let gesture = UIPanGestureRecognizer (target: self, action: #selector(panSelectionHandler))
+        let gesture = SelectionPanGestureRecognizer (target: self, action: #selector(panSelectionHandler))
         gesture.maximumNumberOfTouches = 1
         addGestureRecognizer(gesture)
         self.panSelectionGesture = gesture
@@ -4032,6 +4031,17 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     nonisolated let kittyClipboardBridge = AppleKittyClipboardBridge()
     private var pointerScrollAccumulator = WheelDistanceAccumulator<ProgramScrollRoute>()
     private var pointerScrollDelegate: PointerScrollGestureDelegate?
+}
+
+/// 눌린 지점을 기억한다. 드래그로 인식될 때의 `translation`은 인식 전에 움직인 거리를
+/// 빼고 시작하므로, 현재 위치에서 되돌려 계산하면 눌린 칸이 아니라 그 옆 칸이 나온다.
+class SelectionPanGestureRecognizer: UIPanGestureRecognizer {
+    private(set) var pressLocation = CGPoint.zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first { pressLocation = touch.location(in: view) }
+        super.touchesBegan(touches, with: event)
+    }
 }
 
 @MainActor
